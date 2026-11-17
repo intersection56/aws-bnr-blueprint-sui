@@ -141,6 +141,7 @@ case \"\$(cat /home/bcuser/bin/.sui-release)\" in
     \"sui-\$NETWORK-\$VERSION-ubuntu-\"*) ;;
     *) echo \"ERROR: installed release marker does not match \$NETWORK-\$VERSION\"; exit 1 ;;
 esac
+systemctl reset-failed node 2>/dev/null || true
 systemctl restart node
 TOKEN=\$(curl -s -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 300')
 IP=\$(curl -s -H \"X-aws-ec2-metadata-token: \$TOKEN\" http://169.254.169.254/latest/meta-data/local-ipv4)

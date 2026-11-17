@@ -23,7 +23,8 @@ aws-bnr-blueprint-sui/
 ├── package.json                          # "aws-blockchain-node-runner" protocol configuration
 ├── README.md
 ├── configurations/
-│   └── sui-node-v1.83.1-full.sh          # mainnet and testnet release (install/run dispatch)
+│   ├── sui-node-v1.83.1-full.sh          # mainnet release (install/run dispatch)
+│   └── sui-node-v1.84.0-full.sh          # testnet release (same script, version from the name)
 ├── samples/
 │   ├── .env-mainnet-sui-node-full
 │   ├── .env-mainnet-sui-node-full-arm64
@@ -39,12 +40,12 @@ aws-bnr-blueprint-sui/
 │       ├── write-fullnode-config.sh      # fullnode.yaml for the selected network
 │       └── download-snapshot.sh          # formal snapshot restore via sui-tool
 ├── test/sui-configuration.test.ts        # integration tests against the core ConfigurationLoader
-├── scripts/
-│   ├── validate.sh                       # install into Node Runners, test, cdk synth every sample
-│   ├── bump.sh                           # move a network to a new sui-node release
+├── scripts/                              # only upgrade-in-place.sh and release-lib.sh ship in the npm package
 │   ├── upgrade-in-place.sh               # upgrade a single node over SSM, without a redeploy
-│   ├── check-release.sh                  # compare pins with the latest releases (release-watch)
-│   └── release-lib.sh                    # helpers shared by the scripts above
+│   ├── release-lib.sh                    # helpers shared by the scripts here
+│   ├── validate.sh                       # (repo only) install into Node Runners, test, cdk synth every sample
+│   ├── bump.sh                           # (repo only) move a network to a new sui-node release
+│   └── check-release.sh                  # (repo only) compare pins with the latest releases (release-watch)
 └── .github/workflows/
     ├── ci.yml                            # ShellCheck + validate.sh on push, PR and weekly
     └── release-watch.yml                 # daily: open an issue when a pin falls behind
@@ -106,11 +107,13 @@ HA was tested live on testnet with 3 nodes on 2026-11-06: a reboot, a node cut o
 | Configuration | Network | Release tag | Notes |
 |---|---|---|---|
 | `sui-node-v1.83.1-full.sh` | mainnet | `mainnet-v1.83.1` | Default |
-| `sui-node-v1.83.1-full.sh` | testnet | `testnet-v1.83.1` | |
+| `sui-node-v1.84.0-full.sh` | testnet | `testnet-v1.84.0` | |
 
-Sui publishes **separate releases per network**. The install phase downloads release `${BC_NETWORK}-<version>` and fails if that release does not exist for the selected network. Both networks are currently on v1.83.1, so one configuration serves both; when their versions differ, each network has its own configuration file, and the samples pair each network with its own. See [Maintenance](#maintenance).
+Sui publishes **separate releases per network**. The install phase downloads release `${BC_NETWORK}-<version>` and fails if that release does not exist for the selected network. Each network has its own configuration file, and the samples pair each network with its own: `sui-node-v1.84.0-full.sh` on mainnet would fail with `release mainnet-v1.84.0 not found` until Sui publishes that release. See [Maintenance](#maintenance).
 
-v1.83.1 was tested live on testnet on 2026-11-06 (single node and 3-node HA, [test report](docs/testnet-test-report.md#release-test-2026-11-06)); the first test (2026-11-03) ran v1.83.0.
+> **Testnet moves weekly.** Sui ships a testnet release every week, and testnet's protocol version moves with it. A sui-node binary older than the network's protocol version aborts at start (`Network protocol version is ProtocolVersion(N), but the maximum supported version by the binary is M. Please upgrade the binary.`), so a testnet configuration only works until testnet upgrades past it. Install the latest tag of this blueprint before deploying testnet, and check that its testnet release is still the latest [`testnet-v*` release](https://github.com/MystenLabs/sui/releases). Mainnet moves every two weeks with the same rule.
+
+Live tests on testnet: v1.83.0 on 2026-11-03 and v1.83.1 on 2026-11-06 (single node and 3-node HA, [test report](docs/testnet-test-report.md#release-test-2026-11-06)). The v1.84.0 testnet configuration is validated statically (tests and `cdk synth`); v1.84.0 only adds optional `fullnode.yaml` settings and leaves `sui-tool`'s commands unchanged.
 
 > **Mainnet has not been deployed in testing.** All live testing is on testnet. Mainnet configurations are validated statically (tests and `cdk synth`), but mainnet bootstrap time, disk use against the 3,750 GB instance store (Sui reported ~2.5 TB for a pruned node with indexes in November 2025) and egress are modelled, not measured. Watch `/data` usage and the first bootstrap closely on a first mainnet deployment.
 
@@ -381,7 +384,7 @@ On first use of a community blueprint, the AI workflow runs an automated securit
 Install this blueprint (the `--legacy-peer-deps` flag is required because the Node Runners framework is not published to npm):
 
 ```bash
-npm install github:intersection56/aws-bnr-blueprint-sui --legacy-peer-deps
+npm install github:intersection56/aws-bnr-blueprint-sui#v2.1.0 --legacy-peer-deps
 # or, from a local clone:
 npm install /path/to/aws-bnr-blueprint-sui --legacy-peer-deps --install-links
 ```
@@ -390,7 +393,7 @@ If npm refuses with `EALLOWGIT` ("Fetching packages of type "git" have been disa
 dependencies by default (npm 12 does). Allow it for this install only by adding `--allow-git=root`:
 
 ```bash
-npm install github:intersection56/aws-bnr-blueprint-sui#v2.0.0 --legacy-peer-deps --allow-git=root
+npm install github:intersection56/aws-bnr-blueprint-sui#v2.1.0 --legacy-peer-deps --allow-git=root
 ```
 
 #### Step 1: Configure Environment
@@ -430,7 +433,7 @@ CLIENT_CONFIG="sui-node-v1.83.1-full.sh"
 
 # testnet
 BC_NETWORK="testnet"
-CLIENT_CONFIG="sui-node-v1.83.1-full.sh"
+CLIENT_CONFIG="sui-node-v1.84.0-full.sh"
 ```
 
 #### Step 3: Deploy
@@ -571,6 +574,8 @@ Common causes:
 
 | Symptom | Cause | Fix |
 |---|---|---|
+| `node.service is not running` after `Please upgrade the binary` (`Network protocol version is ProtocolVersion(N), but the maximum supported version by the binary is M`) | The network upgraded past the pinned sui-node release (testnet does this weekly) | Install the latest tag of this blueprint and redeploy with its `CLIENT_CONFIG` for your network. On a running single node, [upgrade in place](#single-node-in-place-upgrade). Setup stops the service instead of restarting it |
+| `node.service: Start request repeated too quickly` | sui-node failed 5 times within 15 minutes, and systemd stopped restarting it (start limit) | Read `journalctl -u node` for the cause, fix it, then `sudo systemctl reset-failed node && sudo systemctl start node` |
 | `release <network>-vX.Y.Z not found` | `CLIENT_CONFIG` version does not exist for `BC_NETWORK` | Use the configuration that matches the network (see [Supported Configurations](#supported-configurations)) |
 | `checksum mismatch` | Corrupted download or tampered asset | Redeploy. If it persists, check the release on GitHub. |
 | `genesis.blob checksum does not match` | Network was re-genesised (testnet) or the download was corrupted | Update the pinned checksum in `install-sui-binaries.sh` after verifying the new genesis upstream |
@@ -582,6 +587,7 @@ Common causes:
 **Solution**: Fix the specific issue and restart the service:
 ```bash
 aws ssm start-session --target $INSTANCE_ID --region $AWS_REGION
+sudo systemctl reset-failed node   # clears the start limit, if it was reached
 sudo systemctl restart node
 sudo systemctl status node
 ```
@@ -656,20 +662,26 @@ How you upgrade depends on the deployment mode (ADR-0022):
 | Mode | How | Downtime |
 |---|---|---|
 | Single node | **In place over SSM** with `scripts/upgrade-in-place.sh`, then bring the stack in line at a planned window | Minutes (sui-node restarts and catches up) |
-| HA | `scripts/bump.sh` and a **rolling** `cdk deploy` | None if all goes well; capacity is reduced while each node rebuilds |
+| HA | Install the blueprint tag that ships the release, then a **rolling** `cdk deploy` | None if all goes well; capacity is reduced while each node rebuilds |
+
+`scripts/upgrade-in-place.sh` ships in the npm package; run it from your Node Runners checkout as `bash node_modules/aws-bnr-blueprint-sui/scripts/upgrade-in-place.sh`. A new configuration file (and so a new `CLIENT_CONFIG`) comes with a new tag of this blueprint. `scripts/bump.sh` and `scripts/validate.sh` are maintainer tools for a clone of this repository (see [Maintenance](#maintenance)); use them if you run your own fork.
 
 A `cdk deploy` that changes the version always stops and starts single-node instances (CloudFormation applies a user-data change that way). With instance store, that empties `/data`, and the node restores a fresh snapshot: in the testnet redeploy test (2026-11-03) it was healthy again **3h43m** later. That is why single nodes upgrade in place.
 
 ### Single node: in-place upgrade
 
 ```bash
-# 1. Check the release, then upgrade the running node (asks for confirmation)
-scripts/upgrade-in-place.sh --instance-id $INSTANCE_ID --version v1.84.0 --region $AWS_REGION --dry-run
-scripts/upgrade-in-place.sh --instance-id $INSTANCE_ID --version v1.84.0 --region $AWS_REGION
+# From your Node Runners checkout
+UPGRADE=node_modules/aws-bnr-blueprint-sui/scripts/upgrade-in-place.sh
 
-# 2. At the next planned window: bring the stack in line with the node
-scripts/bump.sh mainnet v1.84.0      # or testnet
-scripts/validate.sh
+# 1. Check the release, then upgrade the running node (asks for confirmation)
+bash $UPGRADE --instance-id $INSTANCE_ID --version v1.84.0 --region $AWS_REGION --dry-run
+bash $UPGRADE --instance-id $INSTANCE_ID --version v1.84.0 --region $AWS_REGION
+
+# 2. At the next planned window, once a blueprint tag ships that release:
+#    bring the stack in line with the node
+npm install github:intersection56/aws-bnr-blueprint-sui#<tag> --legacy-peer-deps --allow-git=root
+# set CLIENT_CONFIG in .env to that tag's configuration for your network, then
 npx cdk deploy --json --outputs-file deploy-output.json   # stops/starts the instance
 ```
 
@@ -681,9 +693,9 @@ Before upgrading, read the [release notes](https://github.com/MystenLabs/sui/rel
 
 ### HA: rolling redeploy
 
-1. Run `scripts/bump.sh <network> <version>` (see [Maintenance](#maintenance)). It adds the configuration file for the new release, points that network's samples at it and updates `package.json`. The version comes from the file name, and the release tag is `<network>-<version>`.
-2. Check the [release notes](https://github.com/MystenLabs/sui/releases) for `fullnode.yaml` changes and update `user-data/common/write-fullnode-config.sh` if needed.
-3. Set `CLIENT_CONFIG` in `.env` and redeploy: `npx cdk deploy --json --outputs-file deploy-output.json`.
+1. Install the tag of this blueprint that ships the new release: `npm install github:intersection56/aws-bnr-blueprint-sui#<tag> --legacy-peer-deps --allow-git=root`. (In your own fork, run `scripts/bump.sh <network> <version>` instead; see [Maintenance](#maintenance).)
+2. Check the [release notes](https://github.com/MystenLabs/sui/releases) for `fullnode.yaml` changes. A blueprint tag that needs them changes `user-data/common/write-fullnode-config.sh`.
+3. Set `CLIENT_CONFIG` in `.env` to that tag's configuration for your network and redeploy: `npx cdk deploy --json --outputs-file deploy-output.json`.
 
 HA instances are replaced one at a time, keeping at least one in service. New instances start empty, restore a snapshot and build indexes before they pass the ALB health check, which takes hours (see Step 4). With 3 nodes, 2 keep serving during each node's rebuild; with 2 nodes, one serves alone. A replacement node also has no transaction history before its snapshot epoch for about 2 days (see [What HA gives you](#what-ha-gives-you-and-what-it-doesnt)). Don't use `upgrade-in-place.sh` on HA nodes: the Auto Scaling group launches replacements from the stack's version. Stopping an instance in the group gets it replaced, not restarted. See the [Deployment Guide](https://aws-samples.github.io/aws-blockchain-node-runners/docs/guides/deployment-guide#ha-deployments-rolling-updates).
 
@@ -832,6 +844,8 @@ A: No. Devnet is wiped regularly, which would invalidate the pinned genesis chec
 ## Maintenance
 
 Sui ships new releases on a fixed schedule, **separately for each network**: testnet every Tuesday and mainnet every second Wednesday ([Updating a full node](https://docs.sui.io/operators/full-node/updates)), and a node that falls too far behind can stop following the chain when the protocol version moves. This blueprint pins one release per network (see [Available Configurations](#available-configurations)).
+
+This section is for maintainers, working in a clone of this repository; the scripts below are not in the npm package.
 
 A daily `release-watch` workflow compares each network's pinned version with the latest `mainnet-v*` and `testnet-v*` releases from MystenLabs, and opens one issue per new release. To move a network to a new release:
 

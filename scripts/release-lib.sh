@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #
-# Shared helpers for scripts/check-release.sh and scripts/bump.sh. Source it;
+# Shared helpers for scripts/check-release.sh, bump.sh and upgrade-in-place.sh. Source it;
 # do not run it. Works with macOS bash 3.2 and GNU bash.
 #
 # Sui publishes a separate release per network (tags "mainnet-vX.Y.Z",

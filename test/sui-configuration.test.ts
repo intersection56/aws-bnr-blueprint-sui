@@ -16,7 +16,7 @@ const CONFIG_RE = /^sui-node-(v\d+\.\d+\.\d+)-full\.sh$/;
 // Configuration pinned per network. scripts/bump.sh rewrites these lines.
 const PINNED: Record<string, string> = {
     mainnet: 'sui-node-v1.83.1-full.sh',
-    testnet: 'sui-node-v1.83.1-full.sh',
+    testnet: 'sui-node-v1.84.0-full.sh',
 };
 
 const SAMPLES: Array<{ file: string; network: string; mode: DeploymentMode; cpu: string; config: string }> = [
@@ -150,9 +150,25 @@ describe('Sui Protocol Configuration', () => {
         it('should ship the required files', () => {
             ['package.json', 'README.md', 'LICENSE', 'user-data/node.sh', 'user-data/syncchecker.sh',
              'user-data/common/install-sui-binaries.sh', 'user-data/common/write-fullnode-config.sh',
-             'user-data/common/download-snapshot.sh', 'user-data/common/sui-version.sh'].forEach(f => {
+             'user-data/common/download-snapshot.sh', 'user-data/common/sui-version.sh',
+             // Operator tools the README tells installers to run (upgrade-in-place.sh sources release-lib.sh).
+             'scripts/upgrade-in-place.sh', 'scripts/release-lib.sh'].forEach(f => {
                 expect(fs.existsSync(path.join(BLUEPRINT, f))).toBe(true);
             });
+        });
+
+        // A node that can never start (binary older than the network's protocol
+        // version) must not crash-loop for days, and re-runs must clear the limit.
+        it('should cap node.service restarts and clear the limit before restarting', () => {
+            const nodeSh = fs.readFileSync(path.join(BLUEPRINT, 'user-data', 'node.sh'), 'utf8');
+            const upgrade = fs.readFileSync(path.join(BLUEPRINT, 'scripts', 'upgrade-in-place.sh'), 'utf8');
+            const unit = nodeSh.slice(nodeSh.indexOf('[Unit]'), nodeSh.indexOf('[Service]'));
+
+            expect(unit).toMatch(/^StartLimitIntervalSec=\d+$/m);
+            expect(unit).toMatch(/^StartLimitBurst=\d+$/m);
+            expect(nodeSh.indexOf('systemctl reset-failed node.service')).toBeLessThan(nodeSh.indexOf('systemctl restart node.service'));
+            expect(nodeSh).toContain('Please upgrade the binary');
+            expect(upgrade.indexOf('systemctl reset-failed node')).toBeLessThan(upgrade.indexOf('systemctl restart node'));
         });
 
         // ADR-0022: after an in-place upgrade, a setup re-run with the stack's

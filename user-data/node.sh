@@ -88,6 +88,14 @@ Wants=network-online.target
 # - ConditionPathIsMountPoint is a second guard against running on the root disk.
 RequiresMountsFor=/data
 ConditionPathIsMountPoint=/data
+# Stop restarting after 5 starts in 15 minutes and leave the unit "failed".
+# A node that cannot start (for example a binary older than the network's
+# protocol version) otherwise loops every RestartSec for days while the
+# instance bills. A node that ran for a while and crashes once is restarted
+# as before. Clear with `systemctl reset-failed node` (node.sh and
+# upgrade-in-place.sh do this before restarting).
+StartLimitIntervalSec=900
+StartLimitBurst=5
 
 [Service]
 Type=simple
@@ -110,6 +118,8 @@ EOF
 
 systemctl daemon-reload
 systemctl enable node.service
+# Clear a start-limit "failed" state left by an earlier run, or the restart is refused.
+systemctl reset-failed node.service 2>/dev/null || true
 systemctl restart node.service
 
 echo "Waiting for sui-node to start..."
@@ -117,6 +127,14 @@ sleep 15
 if ! systemctl is-active --quiet node.service; then
     echo "ERROR: node.service is not running" >&2
     journalctl -u node.service --no-pager -n 50 >&2 || true
+    # sui-node aborts at start when the network has moved past the protocol
+    # versions this binary supports. Restarting cannot fix that, so stop the
+    # loop and say what to do.
+    if journalctl -u node.service --no-pager -n 200 2>/dev/null | grep -q "Please upgrade the binary"; then
+        systemctl stop node.service || true
+        echo "ERROR: sui-node ${CLIENT_CONFIG} is older than the ${BC_NETWORK} protocol version." >&2
+        echo "ERROR: Use a newer blueprint release (or CLIENT_CONFIG) for ${BC_NETWORK} and redeploy." >&2
+    fi
     exit 1
 fi
 
