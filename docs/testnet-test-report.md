@@ -1,7 +1,8 @@
 # Testnet test report
 
 Live tests of this blueprint on Sui **testnet** in a personal test AWS account (us-east-1): a first test on
-2026-11-03, and the pre-publish **release test** on 2026-11-06 ([below](#release-test-2026-11-06)). They are the live
+2026-11-03, the pre-publish **release test** on 2026-11-06 ([below](#release-test-2026-11-06)), and a **v2.1.0
+test** on 2026-11-17 ([below](#v210-test-2026-11-17)). They are the live
 verification required by requirement 18 (`.kiro/specs/sui-rpc-node-blueprint/requirements.md`); per-requirement status
 is in `traceability.md`. Mainnet was not deployed in either test.
 
@@ -321,3 +322,46 @@ this test was kept.
 - An HA rolling upgrade (`cdk deploy` to a new version replacing nodes one at a time).
 - The CIS Ubuntu benchmark.
 - `SUI_SNAPSHOT_MAX_RETRIES=50` as a deployed default (tested only through `.env` in the side experiment).
+
+# v2.1.0 test (2026-11-17)
+
+## Summary
+
+**Result: pass.** v2.0.0 pinned testnet to `testnet-v1.83.1`, which supports protocol versions up to 140. Testnet
+moved to protocol 142 with `testnet-v1.84.0` (published 2026-11-10), so on a fresh v2.0.0 deploy `sui-node` aborted
+at start and systemd restarted it every 30 s ([issue #2](https://github.com/intersection56/aws-bnr-blueprint-sui/issues/2)).
+This test deployed v2.1.0 (testnet on `testnet-v1.84.0`, start limit on `node.service`) the same way the reviewer
+did: the unchanged `samples/.env-testnet-sui-node-full`, single node, `i7i.4xlarge`, us-east-1, installed from a clean
+clone of the commit into a fresh Node Runners checkout (`main` at `28a202d`).
+
+| | |
+|---|---|
+| Deploy (`cdk deploy`) | 4m23s (03:12:12-03:16:35) |
+| Formal snapshot restore | 1h13m38s, first attempt (03:18:31-04:32:09) |
+| Index build (RPC and P2P not yet listening) | ~2h10m (04:32-~06:45) |
+| Catch-up to the tip | between 06:56 and 07:24 (~95,000 checkpoints behind at 06:56) |
+| Deploy to in sync (`/health?threshold_seconds=120` 200) | between 3h44m and 4h12m |
+| `node.service` restarts | 0 |
+| Disk used when in sync | 393 GB |
+| Total runtime / estimated cost | ~4h15m / ~$7 (us-east-1 on-demand) |
+
+## Functional checks
+
+| Check | Result |
+|---|---|
+| Release `testnet-v1.84.0` downloaded and SHA-256 verified; `genesis.blob` verified | PASS (`sui-node 1.84.0-9dc25070cf2e`) |
+| `sui-node` starts after the restore, the step that failed on v2.0.0 | PASS: running since 04:32:10, no panic or `Please upgrade the binary` in the journal |
+| Protocol version | PASS: `sui_current_protocol_version 142` |
+| `node.service` start limit | PASS: `StartLimitIntervalUSec=15min`, `StartLimitBurst=5`; `systemd-analyze verify` reports no warnings |
+| Listeners | PASS: 9000/tcp on the internal IP only; 9184 and 1337 on 127.0.0.1; 8084/udp on 0.0.0.0 |
+| Public IP on 9000, 9184, 1337 from outside the VPC | PASS: all time out |
+| Traffic shaping off during bootstrap, on once in sync | PASS (`net-rules` inactive at 06:56, active at 07:24) |
+| `/health` | 200 once indexes were built; `?threshold_seconds=120` 503 while catching up, 200 when in sync |
+
+**Not tested live:** the `node.sh` branch that stops the service when `sui-node` reports a binary older than the
+network's protocol version (it runs only on that failure), and HA mode (its only change is the same unit file).
+
+## Teardown
+
+Stack destroyed at 07:24-07:26; no instances or volumes left. `CDKToolkit` kept for future deploys.
+
