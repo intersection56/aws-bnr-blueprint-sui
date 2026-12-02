@@ -40,3 +40,4 @@ change their acceptance.
 | [0023](0023-health-check-and-lag-alarm.md) | Plain /health for the load balancer; stack-level lag alarm | Accepted by owner (2026-11-05, decided by the Owner); live verification pending (release test) |
 | [0024](0024-target-use-and-ha-sizing.md) | Intended use (applications in AWS) and 3-node HA for production | Accepted by owner (2026-11-05, decided by the Owner); HA live verification pending (release test) |
 | [0025](0025-snapshot-restore-retries.md) | Default 50 sui-tool retries for the snapshot restore | Accepted by owner (2026-11-09; proposed 2026-11-06 after release test issue 4) |
+| [0026](0026-rpc-listen-key-by-release.md) | RPC listen key follows the installed sui-node release (`rpc.http-address` from v1.85.0) | Accepted by owner (2026-12-02; proposed by the agent) |

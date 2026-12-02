@@ -5,7 +5,7 @@
 # without the stop/start a `cdk deploy` causes (which wipes the instance store
 # and re-bootstraps the node for hours). See ADR-0022.
 #
-#   scripts/upgrade-in-place.sh --instance-id i-0123... --version v1.84.0 [--region us-east-1]
+#   scripts/upgrade-in-place.sh --instance-id i-0123... --version v1.85.2 [--region us-east-1]
 #                               [--yes] [--dry-run] [--allow-downgrade]
 #
 # What it does:
@@ -16,7 +16,8 @@
 #      (unless --allow-downgrade).
 #   4. Shows the plan and asks for confirmation (skip with --yes).
 #   5. On the instance: runs the blueprint's own installer (same checksum
-#      verification as a deploy), restarts node.service, and waits up to 20
+#      verification as a deploy), rewrites fullnode.yaml for the new release,
+#      restarts node.service, and waits up to 20
 #      minutes for /health?threshold_seconds=120 to return 200.
 #
 # Afterwards the stack still names the old version. The installer's
@@ -141,6 +142,8 @@ case \"\$(cat /home/bcuser/bin/.sui-release)\" in
     \"sui-\$NETWORK-\$VERSION-ubuntu-\"*) ;;
     *) echo \"ERROR: installed release marker does not match \$NETWORK-\$VERSION\"; exit 1 ;;
 esac
+# fullnode.yaml keys can depend on the release (rpc.http-address from v1.85.0).
+bash /opt/blueprints/user-data/common/write-fullnode-config.sh
 systemctl reset-failed node 2>/dev/null || true
 systemctl restart node
 TOKEN=\$(curl -s -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 300')

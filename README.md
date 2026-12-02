@@ -23,8 +23,7 @@ aws-bnr-blueprint-sui/
 ├── package.json                          # "aws-blockchain-node-runner" protocol configuration
 ├── README.md
 ├── configurations/
-│   ├── sui-node-v1.83.1-full.sh          # mainnet release (install/run dispatch)
-│   └── sui-node-v1.84.0-full.sh          # testnet release (same script, version from the name)
+│   └── sui-node-v1.85.2-full.sh          # mainnet and testnet release (install/run dispatch; version from the name)
 ├── samples/
 │   ├── .env-mainnet-sui-node-full
 │   ├── .env-mainnet-sui-node-full-arm64
@@ -106,14 +105,14 @@ HA was tested live on testnet with 3 nodes on 2026-11-06: a reboot, a node cut o
 
 | Configuration | Network | Release tag | Notes |
 |---|---|---|---|
-| `sui-node-v1.83.1-full.sh` | mainnet | `mainnet-v1.83.1` | Default |
-| `sui-node-v1.84.0-full.sh` | testnet | `testnet-v1.84.0` | |
+| `sui-node-v1.85.2-full.sh` | mainnet | `mainnet-v1.85.2` | Default |
+| `sui-node-v1.85.2-full.sh` | testnet | `testnet-v1.85.2` | Same file; the network comes from `BC_NETWORK` |
 
-Sui publishes **separate releases per network**. The install phase downloads release `${BC_NETWORK}-<version>` and fails if that release does not exist for the selected network. Each network has its own configuration file, and the samples pair each network with its own: `sui-node-v1.84.0-full.sh` on mainnet would fail with `release mainnet-v1.84.0 not found` until Sui publishes that release. See [Maintenance](#maintenance).
+Sui publishes **separate releases per network**. The install phase downloads release `${BC_NETWORK}-<version>` and fails if that release does not exist for the selected network. When the networks are on different versions, each has its own configuration file and the samples pair each network with its own: a testnet-only version on mainnet fails with `release mainnet-vX.Y.Z not found` until Sui publishes that release. See [Maintenance](#maintenance).
 
 > **Testnet moves weekly.** Sui ships a testnet release every week, and testnet's protocol version moves with it. A sui-node binary older than the network's protocol version aborts at start (`Network protocol version is ProtocolVersion(N), but the maximum supported version by the binary is M. Please upgrade the binary.`), so a testnet configuration only works until testnet upgrades past it. Install the latest tag of this blueprint before deploying testnet, and check that its testnet release is still the latest [`testnet-v*` release](https://github.com/MystenLabs/sui/releases). Mainnet moves every two weeks with the same rule.
 
-Live tests on testnet: v1.83.0 on 2026-11-03 and v1.83.1 on 2026-11-06 (single node and 3-node HA, [test report](docs/testnet-test-report.md#release-test-2026-11-06)). v1.84.0 was tested live on testnet on 2026-11-17 (single node, deploy to in sync in under 4h12m, [test report](docs/testnet-test-report.md#v210-test-2026-11-17)).
+Live tests on testnet: v1.83.0 on 2026-11-03 and v1.83.1 on 2026-11-06 (single node and 3-node HA, [test report](docs/testnet-test-report.md#release-test-2026-11-06)). v1.84.0 was tested live on testnet on 2026-11-17 (single node, deploy to in sync in under 4h12m, [test report](docs/testnet-test-report.md#v210-test-2026-11-17)). v1.85.2 (both networks since 2026-12-02) is validated statically; live testnet test pending.
 
 > **Mainnet has not been deployed in testing.** All live testing is on testnet. Mainnet configurations are validated statically (tests and `cdk synth`), but mainnet bootstrap time, disk use against the 3,750 GB instance store (Sui reported ~2.5 TB for a pruned node with indexes in November 2025) and egress are modelled, not measured. Watch `/data` usage and the first bootstrap closely on a first mainnet deployment.
 
@@ -384,7 +383,7 @@ On first use of a community blueprint, the AI workflow runs an automated securit
 Install this blueprint (the `--legacy-peer-deps` flag is required because the Node Runners framework is not published to npm):
 
 ```bash
-npm install github:intersection56/aws-bnr-blueprint-sui#v2.1.0 --legacy-peer-deps
+npm install github:intersection56/aws-bnr-blueprint-sui#v2.2.0 --legacy-peer-deps
 # or, from a local clone:
 npm install /path/to/aws-bnr-blueprint-sui --legacy-peer-deps --install-links
 ```
@@ -393,7 +392,7 @@ If npm refuses with `EALLOWGIT` ("Fetching packages of type "git" have been disa
 dependencies by default (npm 12 does). Allow it for this install only by adding `--allow-git=root`:
 
 ```bash
-npm install github:intersection56/aws-bnr-blueprint-sui#v2.1.0 --legacy-peer-deps --allow-git=root
+npm install github:intersection56/aws-bnr-blueprint-sui#v2.2.0 --legacy-peer-deps --allow-git=root
 ```
 
 #### Step 1: Configure Environment
@@ -429,11 +428,11 @@ AWS_REGION="us-east-1"
 ```bash
 # mainnet
 BC_NETWORK="mainnet"
-CLIENT_CONFIG="sui-node-v1.83.1-full.sh"
+CLIENT_CONFIG="sui-node-v1.85.2-full.sh"
 
 # testnet
 BC_NETWORK="testnet"
-CLIENT_CONFIG="sui-node-v1.84.0-full.sh"
+CLIENT_CONFIG="sui-node-v1.85.2-full.sh"
 ```
 
 #### Step 3: Deploy
@@ -675,8 +674,8 @@ A `cdk deploy` that changes the version always stops and starts single-node inst
 UPGRADE=node_modules/aws-bnr-blueprint-sui/scripts/upgrade-in-place.sh
 
 # 1. Check the release, then upgrade the running node (asks for confirmation)
-bash $UPGRADE --instance-id $INSTANCE_ID --version v1.84.0 --region $AWS_REGION --dry-run
-bash $UPGRADE --instance-id $INSTANCE_ID --version v1.84.0 --region $AWS_REGION
+bash $UPGRADE --instance-id $INSTANCE_ID --version v1.85.2 --region $AWS_REGION --dry-run
+bash $UPGRADE --instance-id $INSTANCE_ID --version v1.85.2 --region $AWS_REGION
 
 # 2. At the next planned window, once a blueprint tag ships that release:
 #    bring the stack in line with the node
@@ -754,7 +753,7 @@ Bare metal is cheaper because bandwidth is included and you get more physical co
 
 ## Security Considerations
 
-- **RPC is VPC-only.** sui-node binds RPC to the instance's internal IP (`json-rpc-address: <internal-ip>:9000`) and the security group allows 9000/tcp only from the VPC CIDR. The RPC has no authentication of its own. Don't expose it to the internet directly. If you must, use the HA ALB with `HA_ALB_INTERNET_FACING`, a restrictive `HA_ALB_ALLOWED_CIDR` and an ACM certificate, and add rate limiting (e.g. AWS WAF).
+- **RPC is VPC-only.** sui-node binds RPC to the instance's internal IP (`rpc.http-address: <internal-ip>:9000`; `json-rpc-address` for releases before v1.85.0) and the security group allows 9000/tcp only from the VPC CIDR. The RPC has no authentication of its own. Don't expose it to the internet directly. If you must, use the HA ALB with `HA_ALB_INTERNET_FACING`, a restrictive `HA_ALB_ALLOWED_CIDR` and an ACM certificate, and add rate limiting (e.g. AWS WAF).
 - **Only P2P is public.** 8084/udp is open to the internet because Sui peering requires it.
 - **Metrics and admin are host-local.** Prometheus binds to `127.0.0.1:9184` (Sui's default is `0.0.0.0`). The admin API, which has no auth, stays on `127.0.0.1:1337`. Neither port is opened in the security group.
 - **Supply chain.** The release archive is checked against the SHA-256 digest GitHub publishes for the asset, and the blueprint fails closed if the digest is missing. `genesis.blob` is pinned by SHA-256. The formal snapshot is verified by `sui-tool` against the validator committee's commitment.
@@ -847,11 +846,11 @@ Sui ships new releases on a fixed schedule, **separately for each network**: tes
 
 This section is for maintainers, working in a clone of this repository; the scripts below are not in the npm package.
 
-A daily `release-watch` workflow compares each network's pinned version with the latest `mainnet-v*` and `testnet-v*` releases from MystenLabs, and opens one issue per new release. To move a network to a new release:
+A daily `release-watch` workflow compares each network's pinned version with the latest `mainnet-v*` and `testnet-v*` releases from MystenLabs, and opens one issue per new release. It also compares the protocol version each network runs now with the highest one the pinned release supports; when a network is past it, a fresh deploy aborts at start, so it opens a separate "protocol N is past the pinned vX" issue and fails the workflow run (GitHub then notifies the repository owner). To move a network to a new release:
 
 ```bash
 scripts/bump.sh --show                     # pinned version per network, and the latest release
-scripts/bump.sh mainnet v1.84.0            # or: testnet v1.84.0
+scripts/bump.sh mainnet v1.85.2            # or: testnet v1.85.2
 scripts/validate.sh                        # tests + cdk synth of every sample
 ```
 

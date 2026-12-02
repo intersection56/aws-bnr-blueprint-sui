@@ -65,7 +65,12 @@ for sample in node_modules/"$PKG"/samples/.env-*; do
   echo "--> $(basename "$sample")"
   sed -e 's/^AWS_ACCOUNT_ID=.*/AWS_ACCOUNT_ID="123456789012"/' \
       -e 's/^AWS_REGION=.*/AWS_REGION="us-east-1"/' "$sample" > .env
-  BLOCKCHAIN_PROTOCOL="$PROTOCOL" npx cdk synth --quiet > /dev/null
+  # The shell's AWS region and credentials would override the .env (dotenv does
+  # not replace set variables) and send the synth to real context lookups.
+  env -u AWS_REGION -u AWS_DEFAULT_REGION -u CDK_DEFAULT_REGION -u CDK_DEFAULT_ACCOUNT \
+      -u AWS_PROFILE -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN \
+      AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_EC2_METADATA_DISABLED=true \
+      BLOCKCHAIN_PROTOCOL="$PROTOCOL" npx cdk synth --quiet > /dev/null
 done
 
 echo "==> ${PKG}: all checks passed"

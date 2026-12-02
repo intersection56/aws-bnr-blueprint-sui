@@ -66,6 +66,22 @@ latest_tag() {
         | sort -V | tail -1
 }
 
+# Highest protocol version a release supports (MAX_PROTOCOL_VERSION in
+# sui-protocol-config at tag $1), or nothing when it cannot be read.
+max_protocol_of_tag() {
+    curl -fsSL "https://raw.githubusercontent.com/$SUI_REPO/$1/crates/sui-protocol-config/src/lib.rs" 2>/dev/null \
+        | sed -nE 's/^const MAX_PROTOCOL_VERSION: u64 = ([0-9]+);.*/\1/p' | head -1 || true
+}
+
+# Protocol version network $1 runs now (public Sui GraphQL endpoint), or
+# nothing when it cannot be read.
+live_protocol() {
+    curl -fsSL --max-time 20 -X POST -H 'Content-Type: application/json' \
+        -d '{"query":"{ epoch { protocolConfigs { protocolVersion } } }"}' \
+        "https://graphql.$1.sui.io/graphql" 2>/dev/null \
+        | jq -r '.data.epoch.protocolConfigs.protocolVersion // empty' 2>/dev/null || true
+}
+
 # Newer of two vX.Y.Z versions.
 newer_version() { printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1; }
 

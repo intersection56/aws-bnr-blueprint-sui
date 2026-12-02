@@ -15,8 +15,8 @@ const CONFIG_RE = /^sui-node-(v\d+\.\d+\.\d+)-full\.sh$/;
 
 // Configuration pinned per network. scripts/bump.sh rewrites these lines.
 const PINNED: Record<string, string> = {
-    mainnet: 'sui-node-v1.83.1-full.sh',
-    testnet: 'sui-node-v1.84.0-full.sh',
+    mainnet: 'sui-node-v1.85.2-full.sh',
+    testnet: 'sui-node-v1.85.2-full.sh',
 };
 
 const SAMPLES: Array<{ file: string; network: string; mode: DeploymentMode; cpu: string; config: string }> = [
@@ -196,6 +196,33 @@ describe('Sui Protocol Configuration', () => {
             expect(decide('v1.84.9', 'mainnet', 'sui-mainnet-v1.84.10-ubuntu-aarch64.tgz', 'false')).toBe('keep:v1.84.10');
         });
 
+        // v1.85.0 deprecated json-rpc-address for rpc.http-address (sui PR #28724). Older
+        // releases ignore rpc.http-address and listen on 0.0.0.0:9000, so the key must
+        // follow the installed release. Runs the real helper.
+        it('should pick the RPC listen key from the installed release', () => {
+            const helper = path.join(BLUEPRINT, 'user-data', 'common', 'sui-version.sh');
+            const key = (marker: string): string => execFileSync('bash', ['-c', `. "$1"; sui_rpc_listen_key "$2"`,
+                'test', helper, marker], { encoding: 'utf8' }).trim();
+
+            expect(key('sui-mainnet-v1.85.2-ubuntu-x86_64.tgz')).toBe('rpc.http-address');
+            expect(key('sui-testnet-v1.85.0-ubuntu-aarch64.tgz')).toBe('rpc.http-address');
+            expect(key('sui-testnet-v1.86.10-ubuntu-x86_64.tgz')).toBe('rpc.http-address');
+            expect(key('sui-testnet-v1.84.0-ubuntu-x86_64.tgz')).toBe('json-rpc-address');
+            expect(key('sui-mainnet-v1.83.1-ubuntu-x86_64.tgz')).toBe('json-rpc-address');
+            expect(key('')).toBe('json-rpc-address');
+            expect(key('not-a-marker')).toBe('json-rpc-address');
+        });
+
+        it('should rewrite fullnode.yaml after the binary changes', () => {
+            const protocolConfig = configLoader.loadProtocolConfig('sui');
+            const cfg = fs.readFileSync(path.join(BLUEPRINT, 'configurations', protocolConfig.defaultConfiguration), 'utf8');
+            const upgrade = fs.readFileSync(path.join(BLUEPRINT, 'scripts', 'upgrade-in-place.sh'), 'utf8');
+
+            expect(cfg.indexOf('install-sui-binaries.sh')).toBeLessThan(cfg.indexOf('write-fullnode-config.sh'));
+            expect(upgrade.indexOf('install-sui-binaries.sh \\"')).toBeLessThan(upgrade.indexOf('write-fullnode-config.sh'));
+            expect(upgrade.indexOf('write-fullnode-config.sh')).toBeLessThan(upgrade.indexOf('systemctl restart node'));
+        });
+
         it('should apply the safeguard in the installer and validate SUI_ALLOW_DOWNGRADE', () => {
             const protocolConfig = configLoader.loadProtocolConfig('sui');
             const installer = fs.readFileSync(path.join(BLUEPRINT, 'user-data', 'common', 'install-sui-binaries.sh'), 'utf8');
@@ -230,7 +257,11 @@ describe('Sui Protocol Configuration', () => {
         it('should bind RPC to the internal IP and metrics to loopback', () => {
             const writer = fs.readFileSync(path.join(BLUEPRINT, 'user-data', 'common', 'write-fullnode-config.sh'), 'utf8');
 
-            expect(writer).toMatch(/^json-rpc-address: "\$\{EC2_INTERNAL_IP\}:\$\{RPC_PORT\}"$/m);
+            expect(writer).toContain('RPC_ADDRESS="${EC2_INTERNAL_IP}:${RPC_PORT}"');
+            expect(writer).toContain('RPC_HTTP_ADDRESS_LINE="  http-address: \\"${RPC_ADDRESS}\\""');
+            expect(writer).toContain('JSON_RPC_ADDRESS_LINE="json-rpc-address: \\"${RPC_ADDRESS}\\""');
+            expect(writer).toMatch(/^rpc:\n\$\{RPC_HTTP_ADDRESS_LINE\}\n  enable-indexing:/m);
+            expect(writer).not.toMatch(/0\.0\.0\.0:\$\{RPC_PORT\}/);
             expect(writer).toMatch(/^metrics-address: "127\.0\.0\.1:\$\{METRICS_PORT\}"$/m);
             expect(writer).toMatch(/^network-address: "\/ip4\/127\.0\.0\.1\/tcp\/8080\/http"$/m);
             expect(writer).toMatch(/listen-address: "0\.0\.0\.0:\$\{P2P_PORT\}"/);

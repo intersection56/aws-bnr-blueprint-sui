@@ -7,7 +7,9 @@
 # redeploy.
 #
 # Listeners:
-#   RPC (gRPC, gRPC-Web, GET /health)  -> EC2 internal IP:9000 (VPC only)
+#   RPC (gRPC, gRPC-Web, GET /health)  -> EC2 internal IP:9000 (VPC only;
+#                                         rpc.http-address from v1.85.0,
+#                                         json-rpc-address before)
 #   P2P (state sync, discovery)        -> 0.0.0.0:8084/udp     (public)
 #   Prometheus metrics                 -> 127.0.0.1:9184       (host only)
 #   Admin API (no auth)                -> 127.0.0.1:1337       (host only, sui-node default)
@@ -17,8 +19,11 @@ set -euo pipefail
 
 # shellcheck disable=SC1091  # written by the framework at boot
 source /etc/cdk_environment
+# shellcheck source=user-data/common/sui-version.sh
+source "$(dirname "${BASH_SOURCE[0]}")/sui-version.sh"
 
 SUI_CONFIG_DIR="/home/bcuser/sui-config"
+RELEASE_MARKER="/home/bcuser/bin/.sui-release"
 CONFIG_FILE="$SUI_CONFIG_DIR/fullnode.yaml"
 DB_PATH="/data/sui/db"
 
@@ -83,6 +88,19 @@ if printf '%s' "$EC2_PUBLIC_IP" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$'; then
 else
     log "WARNING: instance has no public IPv4; P2P runs outbound-only"
 fi
+
+# --- RPC listen key (depends on the installed release, which install-sui-binaries.sh
+# writes before this script runs) ---
+RPC_ADDRESS="${EC2_INTERNAL_IP}:${RPC_PORT}"
+RPC_LISTEN_KEY="$(sui_rpc_listen_key "$(cat "$RELEASE_MARKER" 2>/dev/null || true)")"
+JSON_RPC_ADDRESS_LINE=""
+RPC_HTTP_ADDRESS_LINE=""
+if [ "$RPC_LISTEN_KEY" = "rpc.http-address" ]; then
+    RPC_HTTP_ADDRESS_LINE="  http-address: \"${RPC_ADDRESS}\""
+else
+    JSON_RPC_ADDRESS_LINE="json-rpc-address: \"${RPC_ADDRESS}\""
+fi
+log "RPC listens on ${RPC_ADDRESS} (${RPC_LISTEN_KEY})"
 
 # --- Seed peers (https://docs.sui.io/operators/full-node/sui-full-node) ---
 case "$BC_NETWORK" in
@@ -169,11 +187,12 @@ cat > "$CONFIG_FILE.tmp" <<EOF
 db-path: "${DB_PATH}"
 
 network-address: "/ip4/127.0.0.1/tcp/8080/http"
-json-rpc-address: "${EC2_INTERNAL_IP}:${RPC_PORT}"
+${JSON_RPC_ADDRESS_LINE}
 metrics-address: "127.0.0.1:${METRICS_PORT}"
 admin-interface-port: ${ADMIN_PORT}
 
 rpc:
+${RPC_HTTP_ADDRESS_LINE}
   enable-indexing: ${ENABLE_INDEXING}
 
 p2p-config:

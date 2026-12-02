@@ -37,3 +37,8 @@ open, some for over two weeks: the automation reports stale pins but does not ke
 - `bump.sh` does not edit prose: README tables and docs are listed for a manual update.
 - A bump is verified statically (release metadata, tests, synth); live verification of a new version is still a
   separate step.
+- 2026-12-02 addendum: both pins fell past the live protocol version (mainnet 142 vs v1.83.1's 141; testnet 144 vs
+  v1.84.0's 142) while five release-watch issues stayed open. `check-release.sh` now also compares the live protocol
+  version (public Sui GraphQL) with the pinned release's `MAX_PROTOCOL_VERSION`. When the network is past it, it
+  opens a separate "protocol N is past the pinned vX" issue and exits 1, so the workflow run fails and GitHub notifies
+  the repository owner. Release issues also say when the new release raises the maximum protocol version.
