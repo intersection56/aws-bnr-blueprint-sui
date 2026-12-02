@@ -41,3 +41,4 @@ change their acceptance.
 | [0024](0024-target-use-and-ha-sizing.md) | Intended use (applications in AWS) and 3-node HA for production | Accepted by owner (2026-11-05, decided by the Owner); HA live verification pending (release test) |
 | [0025](0025-snapshot-restore-retries.md) | Default 50 sui-tool retries for the snapshot restore | Accepted by owner (2026-11-09; proposed 2026-11-06 after release test issue 4) |
 | [0026](0026-rpc-listen-key-by-release.md) | RPC listen key follows the installed sui-node release (`rpc.http-address` from v1.85.0) | Accepted by owner (2026-12-02; proposed by the agent) |
+| [0027](0027-node-failed-metric.md) | `c1_node_failed` metric and alarm for nodes that fail after the stack reports success | Accepted by owner (2026-12-02; suggested by the reviewer on #2) |

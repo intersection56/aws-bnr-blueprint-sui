@@ -114,6 +114,7 @@ Phases 7-9 are the remaining work. Checkboxes: `[x]` done, `[ ]` open, `[~]` par
 
 ## Phase 9: Optional
 
+- [x] 33a. `c1_node_failed` metric and documented alarm (2026-12-02, ADR-0027; suggested by the reviewer on #2)
 - [ ] 32. CloudWatch dashboard template (framework workflow Step 11)
 - [~] 33. Alarms: lag alarm documented with a stack-level metric (2026-11-05, ADR-0023); disk-usage, `NetworkOut` and `UnHealthyHostCount` alarms still open
 - [ ] 34. Mainnet trial: not part of the release test (Owner decision 2026-11-05); would measure bootstrap, disk use against 3,750 GB and egress

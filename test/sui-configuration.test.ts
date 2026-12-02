@@ -150,11 +150,40 @@ describe('Sui Protocol Configuration', () => {
         it('should ship the required files', () => {
             ['package.json', 'README.md', 'LICENSE', 'user-data/node.sh', 'user-data/syncchecker.sh',
              'user-data/common/install-sui-binaries.sh', 'user-data/common/write-fullnode-config.sh',
-             'user-data/common/download-snapshot.sh', 'user-data/common/sui-version.sh',
+             'user-data/common/download-snapshot.sh', 'user-data/common/sui-version.sh', 'user-data/common/node-status.sh',
              // Operator tools the README tells installers to run (upgrade-in-place.sh sources release-lib.sh).
              'scripts/upgrade-in-place.sh', 'scripts/release-lib.sh'].forEach(f => {
                 expect(fs.existsSync(path.join(BLUEPRINT, f))).toBe(true);
             });
+        });
+
+        // ADR-0027: the framework signals CloudFormation before node.sh runs, so a
+        // failed setup left the stack CREATE_COMPLETE with no working node (issue #2).
+        it('should decide c1_node_failed from the marker and the unit state', () => {
+            const helper = path.join(BLUEPRINT, 'user-data', 'common', 'node-status.sh');
+            const value = (marker: string, init: string, unit: string): string => execFileSync('bash',
+                ['-c', `. "$1"; sui_node_failed_value "$2" "$3" "$4"`, 'test', helper, marker, init, unit],
+                { encoding: 'utf8' }).trim();
+
+            expect(value('true', 'false', 'inactive')).toBe('1');   // node.sh failed during setup
+            expect(value('true', 'true', 'active')).toBe('1');      // a re-run failed on a set-up node
+            expect(value('false', 'true', 'failed')).toBe('1');     // start limit reached
+            expect(value('false', 'true', 'active')).toBe('0');
+            expect(value('false', 'true', 'inactive')).toBe('0');   // stopped by an operator
+            expect(value('false', 'false', 'failed')).toBe('0');    // setup still running
+            expect(value('false', 'false', '')).toBe('0');
+        });
+
+        it('should record setup failures and publish c1_node_failed during bootstrap', () => {
+            const nodeSh = fs.readFileSync(path.join(BLUEPRINT, 'user-data', 'node.sh'), 'utf8');
+            const checker = fs.readFileSync(path.join(BLUEPRINT, 'user-data', 'syncchecker.sh'), 'utf8');
+
+            // The trap is set before the first possible exit.
+            expect(nodeSh.indexOf('trap record_setup_result EXIT')).toBeLessThan(nodeSh.indexOf('source /etc/cdk_environment'));
+            expect(nodeSh.indexOf('rm -f "$SUI_SETUP_FAILED_MARKER"')).toBeLessThan(nodeSh.indexOf('trap record_setup_result EXIT'));
+            // Published before the bootstrap early exit, per instance and per stack.
+            expect(checker.indexOf('--metric-name c1_node_failed')).toBeLessThan(checker.indexOf('if [ ! -f /data/init-completed ]'));
+            expect(checker).toContain('"InstanceId=$INSTANCE_ID" ${STACK_NAME:+"StackName=$STACK_NAME"}');
         });
 
         // A node that can never start (binary older than the network's protocol

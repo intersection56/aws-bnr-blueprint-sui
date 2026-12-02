@@ -1,6 +1,6 @@
 {
   "name": "aws-bnr-blueprint-sui",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Sui full node (RPC) runner for mainnet and testnet - runs the official MystenLabs sui-node release binary, restored from a verified formal snapshot, serving gRPC / gRPC-Web on a VPC-internal port",
   "license": "Apache-2.0",
   "author": "Ricardo Rodriguez <rrodriguez56@gmail.com> (https://github.com/intersection56)",

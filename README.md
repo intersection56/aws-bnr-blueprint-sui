@@ -70,7 +70,7 @@ aws-bnr-blueprint-sui/
 
 1. The node syncs certified checkpoints from Sui seed peers and other full nodes over P2P (UDP 8084).
 2. The RPC port (9000) is reachable only from inside the VPC (security group scoped to the VPC CIDR).
-3. `syncchecker.sh` reads the node's Prometheus metrics locally and publishes `c1_block_height`, `c1_blocks_behind` and `c1_seconds_behind` to CloudWatch (plus a stack-level `c1_seconds_behind` for the [lag alarm](#lag-alarm)).
+3. `syncchecker.sh` reads the node's Prometheus metrics locally and publishes `c1_block_height`, `c1_blocks_behind` and `c1_seconds_behind` to CloudWatch (plus a stack-level `c1_seconds_behind` for the [lag alarm](#lag-alarm)), and `c1_node_failed` for the [node failed alarm](#node-failed-alarm).
 
 ### High Availability (HA) Deployment
 
@@ -383,7 +383,7 @@ On first use of a community blueprint, the AI workflow runs an automated securit
 Install this blueprint (the `--legacy-peer-deps` flag is required because the Node Runners framework is not published to npm):
 
 ```bash
-npm install github:intersection56/aws-bnr-blueprint-sui#v2.2.0 --legacy-peer-deps
+npm install github:intersection56/aws-bnr-blueprint-sui#v2.3.0 --legacy-peer-deps
 # or, from a local clone:
 npm install /path/to/aws-bnr-blueprint-sui --legacy-peer-deps --install-links
 ```
@@ -392,7 +392,7 @@ If npm refuses with `EALLOWGIT` ("Fetching packages of type "git" have been disa
 dependencies by default (npm 12 does). Allow it for this install only by adding `--allow-git=root`:
 
 ```bash
-npm install github:intersection56/aws-bnr-blueprint-sui#v2.2.0 --legacy-peer-deps --allow-git=root
+npm install github:intersection56/aws-bnr-blueprint-sui#v2.3.0 --legacy-peer-deps --allow-git=root
 ```
 
 #### Step 1: Configure Environment
@@ -478,6 +478,7 @@ Key metrics (namespace `CWAgent`):
 - **c1_block_height**: last executed checkpoint
 - **c1_blocks_behind**: `highest_known_checkpoint - last_executed_checkpoint` (should fall to near 0)
 - **c1_seconds_behind**: age of the last executed checkpoint in seconds (extra metric published by this blueprint)
+- **c1_node_failed**: 1 when setup failed or `node.service` hit its start limit, otherwise 0 (extra metric, published from the first minute; see [Node failed alarm](#node-failed-alarm))
 - **System metrics**: CPU, memory, disk usage
 
 #### Step 5: Verify Node Operation
@@ -603,7 +604,7 @@ sudo journalctl -u syncchecker.service -n 50
 sudo systemctl status amazon-cloudwatch-agent
 ```
 
-`c1_*` metrics stay at 0 until `/data/init-completed` exists and sui-node exposes metrics on `127.0.0.1:9184`.
+`c1_block_height`, `c1_blocks_behind` and `c1_seconds_behind` stay at 0 until `/data/init-completed` exists and sui-node exposes metrics on `127.0.0.1:9184`. `c1_node_failed` is published from the start.
 
 ### Lag alarm
 
@@ -629,6 +630,29 @@ aws cloudwatch put-metric-alarm --region "$AWS_REGION" \
 - **Use 5-minute periods.** Each node's sync checker runs every 60-90 seconds, so a 1-minute period sometimes has no sample from the lagging node; its Maximum then comes only from healthy nodes, and an alarm on 1-minute periods returned to OK while a node was hours behind (release test, 2026-11-06). With 5-minute periods every window has a sample from every node. In the test this alarm fired ~8 minutes after a node was cut off from its peers, and cleared ~6 minutes after it caught up.
 - `--treat-missing-data notBreaching` keeps it quiet during the restore and index build. It also means a node that stops publishing entirely doesn't trigger this alarm; in HA, alarm on the target group's `UnHealthyHostCount` for that case.
 - The alarm costs $0.10/month; the stack-level metric adds $0.30/month.
+
+### Node failed alarm
+
+The framework reports success to CloudFormation **before** the node setup runs (setup can take hours), so a stack can be `CREATE_COMPLETE` with no working node: in [issue #2](https://github.com/intersection56/aws-bnr-blueprint-sui/issues/2) a node crash-looped for days on a release older than the network's protocol version. Every node therefore publishes `c1_node_failed` once a minute, per instance and with a `StackName` dimension:
+
+- **1** when `node.sh` failed (binary or snapshot download, configuration error, sui-node not starting, protocol-version abort), recorded in `/var/lib/sui-blueprint/setup-failed` until the next setup run, or when `node.service` is in the `failed` state after setup (it stopped restarting after 5 starts in 15 minutes).
+- **0** otherwise, including while setup is still running and when an operator stopped the service on purpose.
+
+```bash
+aws cloudwatch put-metric-alarm --region "$AWS_REGION" \
+  --alarm-name "$STACK_NAME-sui-node-failed" \
+  --alarm-description "A Sui node failed setup or stopped restarting; it is not serving" \
+  --namespace CWAgent --metric-name c1_node_failed \
+  --dimensions Name=StackName,Value="$STACK_NAME" \
+  --statistic Maximum --period 300 --evaluation-periods 1 \
+  --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold \
+  --treat-missing-data notBreaching \
+  --alarm-actions "$TOPIC_ARN" --ok-actions "$TOPIC_ARN"
+```
+
+- **When it fires:** find the node with the per-instance `c1_node_failed`, then read `/var/lib/sui-blueprint/setup-failed` and the logs (see [Node Not Starting](#node-not-starting)). The sync checker log line starts with `NODE FAILED:`. A failed setup is retried on the next boot; after fixing the cause, redeploy or reboot.
+- **What it can't see:** a node that cannot reach CloudWatch publishes nothing, and `notBreaching` keeps the alarm quiet, for example with [VPC Block Public Access](#troubleshooting) on. In that case setup fails before the framework signals, so `cdk deploy` fails instead of reporting success.
+- The alarm costs $0.10/month; `c1_node_failed` adds $0.30/month per node (per-instance series) plus $0.30/month per stack (stack series).
 
 ### Health Check Failures (HA)
 

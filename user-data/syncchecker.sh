@@ -10,7 +10,9 @@
 #   c1_block_height    last_executed_checkpoint
 #   c1_blocks_behind   highest_known_checkpoint - last_executed_checkpoint
 #   c1_seconds_behind  now - last_executed_checkpoint_timestamp_ms
-# plus c1_seconds_behind with dimension StackName, for one lag alarm per stack.
+# plus c1_seconds_behind with dimension StackName, for one lag alarm per stack,
+# and c1_node_failed (0/1, dimensions InstanceId and StackName) on every run,
+# also during bootstrap, for a "node failed" alarm (ADR-0027).
 #
 # Sui produces checkpoints (its unit of "blocks") several times per second,
 # so set TRAFFIC_SHAPING_MAX_BLOCKS_BEHIND in checkpoints accordingly.
@@ -42,17 +44,48 @@ shaping_off() {
     fi
 }
 
-if [ ! -f /data/init-completed ]; then
-    shaping_off "Node initialization not complete yet"
-    log "Node initialization not complete yet, skipping sync check"
-    exit 0
-fi
-
 TOKEN=$(curl -s -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 21600")
 INSTANCE_ID=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/instance-id)
 REGION=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/dynamic/instance-identity/document | jq -r '.region // empty')
 REGION="${REGION:-${AWS_REGION:-}}"
 TIMESTAMP=$(date +"%Y-%m-%dT%H:%M:%S%:z")
+CW_OK=false
+if command -v aws >/dev/null 2>&1 && [ -n "$REGION" ] && [ -n "$INSTANCE_ID" ]; then
+    CW_OK=true
+fi
+
+# --- Node failure (ADR-0027): published on every run, also during bootstrap ---
+# 1 when node.sh failed (marker) or node.service hit its start limit after
+# setup; one alarm per stack on the StackName series covers every node.
+# shellcheck source=user-data/common/node-status.sh
+source "$(dirname "${BASH_SOURCE[0]}")/common/node-status.sh"
+MARKER_PRESENT=false; [ -f "$SUI_SETUP_FAILED_MARKER" ] && MARKER_PRESENT=true
+INIT_COMPLETED=false; [ -f /data/init-completed ] && INIT_COMPLETED=true
+c1_node_failed=$(sui_node_failed_value "$MARKER_PRESENT" "$INIT_COMPLETED" "$(systemctl is-failed node.service 2>/dev/null || true)")
+if [ "$c1_node_failed" = "1" ]; then
+    if [ "$MARKER_PRESENT" = "true" ]; then
+        log "NODE FAILED: setup failed ($(cat "$SUI_SETUP_FAILED_MARKER" 2>/dev/null)); see /var/log/cloud-init-output.log"
+    else
+        log "NODE FAILED: node.service is in the failed state (start limit reached); see journalctl -u node"
+    fi
+fi
+if [ "$CW_OK" = "true" ]; then
+    for dim in "InstanceId=$INSTANCE_ID" ${STACK_NAME:+"StackName=$STACK_NAME"}; do
+        aws cloudwatch put-metric-data \
+            --namespace "CWAgent" \
+            --metric-name c1_node_failed \
+            --value "$c1_node_failed" \
+            --timestamp "$TIMESTAMP" \
+            --dimensions "$dim" \
+            --region "$REGION" || log "Failed to send c1_node_failed metric ($dim)"
+    done
+fi
+
+if [ ! -f /data/init-completed ]; then
+    shaping_off "Node initialization not complete yet"
+    log "Node initialization not complete yet, skipping sync check"
+    exit 0
+fi
 
 METRICS=$(curl -s --max-time 10 "$METRICS_URL" || true)
 
@@ -98,7 +131,7 @@ put_metric() {
         --region "$REGION" || log "Failed to send $1 metric"
 }
 
-if command -v aws >/dev/null 2>&1 && [ -n "$REGION" ] && [ -n "$INSTANCE_ID" ]; then
+if [ "$CW_OK" = "true" ]; then
     put_metric c1_block_height "$c1_block_height"
     put_metric c1_blocks_behind "$c1_blocks_behind"
     put_metric c1_seconds_behind "$c1_seconds_behind"

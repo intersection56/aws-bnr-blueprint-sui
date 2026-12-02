@@ -18,6 +18,20 @@
 
 set -euo pipefail
 
+# Failure marker for the c1_node_failed metric (ADR-0027): cleared on every run,
+# written on any non-zero exit, including errors in the configuration script.
+# shellcheck source=user-data/common/node-status.sh
+source "$(dirname "${BASH_SOURCE[0]}")/common/node-status.sh"
+mkdir -p "$(dirname "$SUI_SETUP_FAILED_MARKER")"
+rm -f "$SUI_SETUP_FAILED_MARKER"
+record_setup_result() {
+    local rc=$?
+    if [ "$rc" -ne 0 ]; then
+        echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') node.sh exit code $rc" > "$SUI_SETUP_FAILED_MARKER" || true
+    fi
+}
+trap record_setup_result EXIT
+
 echo "Starting Sui full node setup..."
 
 # shellcheck disable=SC1091  # written by the framework at boot
