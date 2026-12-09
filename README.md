@@ -23,7 +23,8 @@ aws-bnr-blueprint-sui/
 ├── package.json                          # "aws-blockchain-node-runner" protocol configuration
 ├── README.md
 ├── configurations/
-│   └── sui-node-v1.85.2-full.sh          # mainnet and testnet release (install/run dispatch; version from the name)
+│   ├── sui-node-v1.85.2-full.sh          # testnet release (install/run dispatch; version from the name)
+│   └── sui-node-v1.85.3-full.sh          # mainnet release
 ├── samples/
 │   ├── .env-mainnet-sui-node-full
 │   ├── .env-mainnet-sui-node-full-arm64
@@ -105,8 +106,8 @@ HA was tested live on testnet with 3 nodes on 2026-11-06: a reboot, a node cut o
 
 | Configuration | Network | Release tag | Notes |
 |---|---|---|---|
-| `sui-node-v1.85.2-full.sh` | mainnet | `mainnet-v1.85.2` | Default |
-| `sui-node-v1.85.2-full.sh` | testnet | `testnet-v1.85.2` | Same file; the network comes from `BC_NETWORK` |
+| `sui-node-v1.85.3-full.sh` | mainnet | `mainnet-v1.85.3` | Default |
+| `sui-node-v1.85.2-full.sh` | testnet | `testnet-v1.85.2` | Default for testnet; the network comes from `BC_NETWORK` |
 
 Sui publishes **separate releases per network**. The install phase downloads release `${BC_NETWORK}-<version>` and fails if that release does not exist for the selected network. When the networks are on different versions, each has its own configuration file and the samples pair each network with its own: a testnet-only version on mainnet fails with `release mainnet-vX.Y.Z not found` until Sui publishes that release. See [Maintenance](#maintenance).
 
@@ -383,7 +384,7 @@ On first use of a community blueprint, the AI workflow runs an automated securit
 Install this blueprint (the `--legacy-peer-deps` flag is required because the Node Runners framework is not published to npm):
 
 ```bash
-npm install github:intersection56/aws-bnr-blueprint-sui#v2.3.0 --legacy-peer-deps
+npm install github:intersection56/aws-bnr-blueprint-sui#v2.3.1 --legacy-peer-deps
 # or, from a local clone:
 npm install /path/to/aws-bnr-blueprint-sui --legacy-peer-deps --install-links
 ```
@@ -392,7 +393,7 @@ If npm refuses with `EALLOWGIT` ("Fetching packages of type "git" have been disa
 dependencies by default (npm 12 does). Allow it for this install only by adding `--allow-git=root`:
 
 ```bash
-npm install github:intersection56/aws-bnr-blueprint-sui#v2.3.0 --legacy-peer-deps --allow-git=root
+npm install github:intersection56/aws-bnr-blueprint-sui#v2.3.1 --legacy-peer-deps --allow-git=root
 ```
 
 #### Step 1: Configure Environment
@@ -428,7 +429,7 @@ AWS_REGION="us-east-1"
 ```bash
 # mainnet
 BC_NETWORK="mainnet"
-CLIENT_CONFIG="sui-node-v1.85.2-full.sh"
+CLIENT_CONFIG="sui-node-v1.85.3-full.sh"
 
 # testnet
 BC_NETWORK="testnet"
@@ -699,8 +700,8 @@ A `cdk deploy` that changes the version always stops and starts single-node inst
 UPGRADE=node_modules/aws-bnr-blueprint-sui/scripts/upgrade-in-place.sh
 
 # 1. Check the release, then upgrade the running node (asks for confirmation)
-bash $UPGRADE --instance-id $INSTANCE_ID --version v1.85.2 --region $AWS_REGION --dry-run
-bash $UPGRADE --instance-id $INSTANCE_ID --version v1.85.2 --region $AWS_REGION
+bash $UPGRADE --instance-id $INSTANCE_ID --version v1.85.3 --region $AWS_REGION --dry-run
+bash $UPGRADE --instance-id $INSTANCE_ID --version v1.85.3 --region $AWS_REGION
 
 # 2. At the next planned window, once a blueprint tag ships that release:
 #    bring the stack in line with the node
@@ -875,7 +876,7 @@ A daily `release-watch` workflow compares each network's pinned version with the
 
 ```bash
 scripts/bump.sh --show                     # pinned version per network, and the latest release
-scripts/bump.sh mainnet v1.85.2            # or: testnet v1.85.2
+scripts/bump.sh mainnet v1.85.3            # or: testnet v1.85.2
 scripts/validate.sh                        # tests + cdk synth of every sample
 ```
 

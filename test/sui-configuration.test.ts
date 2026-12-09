@@ -15,7 +15,7 @@ const CONFIG_RE = /^sui-node-(v\d+\.\d+\.\d+)-full\.sh$/;
 
 // Configuration pinned per network. scripts/bump.sh rewrites these lines.
 const PINNED: Record<string, string> = {
-    mainnet: 'sui-node-v1.85.2-full.sh',
+    mainnet: 'sui-node-v1.85.3-full.sh',
     testnet: 'sui-node-v1.85.2-full.sh',
 };
 
