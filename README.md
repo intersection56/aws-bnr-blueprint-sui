@@ -23,8 +23,8 @@ aws-bnr-blueprint-sui/
 ├── package.json                          # "aws-blockchain-node-runner" protocol configuration
 ├── README.md
 ├── configurations/
-│   ├── sui-node-v1.85.2-full.sh          # testnet release (install/run dispatch; version from the name)
-│   └── sui-node-v1.85.3-full.sh          # mainnet release
+│   ├── sui-node-v1.85.3-full.sh          # mainnet release (install/run dispatch; version from the name)
+│   └── sui-node-v1.86.0-full.sh          # testnet release
 ├── samples/
 │   ├── .env-mainnet-sui-node-full
 │   ├── .env-mainnet-sui-node-full-arm64
@@ -107,13 +107,13 @@ HA was tested live on testnet with 3 nodes on 2026-11-06: a reboot, a node cut o
 | Configuration | Network | Release tag | Notes |
 |---|---|---|---|
 | `sui-node-v1.85.3-full.sh` | mainnet | `mainnet-v1.85.3` | Default |
-| `sui-node-v1.85.2-full.sh` | testnet | `testnet-v1.85.2` | Default for testnet; the network comes from `BC_NETWORK` |
+| `sui-node-v1.86.0-full.sh` | testnet | `testnet-v1.86.0` | Default for testnet; the network comes from `BC_NETWORK` |
 
 Sui publishes **separate releases per network**. The install phase downloads release `${BC_NETWORK}-<version>` and fails if that release does not exist for the selected network. When the networks are on different versions, each has its own configuration file and the samples pair each network with its own: a testnet-only version on mainnet fails with `release mainnet-vX.Y.Z not found` until Sui publishes that release. See [Maintenance](#maintenance).
 
 > **Testnet moves weekly.** Sui ships a testnet release every week, and testnet's protocol version moves with it. A sui-node binary older than the network's protocol version aborts at start (`Network protocol version is ProtocolVersion(N), but the maximum supported version by the binary is M. Please upgrade the binary.`), so a testnet configuration only works until testnet upgrades past it. Install the latest tag of this blueprint before deploying testnet, and check that its testnet release is still the latest [`testnet-v*` release](https://github.com/MystenLabs/sui/releases). Mainnet moves every two weeks with the same rule.
 
-Live tests on testnet: v1.83.0 on 2026-11-03 and v1.83.1 on 2026-11-06 (single node and 3-node HA, [test report](docs/testnet-test-report.md#release-test-2026-11-06)). v1.84.0 was tested live on testnet on 2026-11-17 (single node, deploy to in sync in under 4h12m, [test report](docs/testnet-test-report.md#v210-test-2026-11-17)). v1.85.2 (both networks since 2026-12-02) is validated statically (tests and `cdk synth`); a live testnet test on 2026-12-02 could not run because the test account had turned on VPC Block Public Access (see [Troubleshooting](#troubleshooting)), so it is pending.
+Live tests on testnet: v1.83.0 on 2026-11-03 and v1.83.1 on 2026-11-06 (single node and 3-node HA, [test report](docs/testnet-test-report.md#release-test-2026-11-06)). v1.84.0 was tested live on testnet on 2026-11-17 (single node, deploy to in sync in under 4h12m, [test report](docs/testnet-test-report.md#v210-test-2026-11-17)). v1.85.2 (both networks since 2026-12-02), mainnet v1.85.3 and testnet v1.86.0 (since 2026-12-10) are validated statically (tests and `cdk synth`); a live testnet test on 2026-12-02 could not run because the test account had turned on VPC Block Public Access (see [Troubleshooting](#troubleshooting)), so it is pending.
 
 > **Mainnet has not been deployed in testing.** All live testing is on testnet. Mainnet configurations are validated statically (tests and `cdk synth`), but mainnet bootstrap time, disk use against the 3,750 GB instance store (Sui reported ~2.5 TB for a pruned node with indexes in November 2025) and egress are modelled, not measured. Watch `/data` usage and the first bootstrap closely on a first mainnet deployment.
 
@@ -384,7 +384,7 @@ On first use of a community blueprint, the AI workflow runs an automated securit
 Install this blueprint (the `--legacy-peer-deps` flag is required because the Node Runners framework is not published to npm):
 
 ```bash
-npm install github:intersection56/aws-bnr-blueprint-sui#v2.3.1 --legacy-peer-deps
+npm install github:intersection56/aws-bnr-blueprint-sui#v2.3.2 --legacy-peer-deps
 # or, from a local clone:
 npm install /path/to/aws-bnr-blueprint-sui --legacy-peer-deps --install-links
 ```
@@ -393,7 +393,7 @@ If npm refuses with `EALLOWGIT` ("Fetching packages of type "git" have been disa
 dependencies by default (npm 12 does). Allow it for this install only by adding `--allow-git=root`:
 
 ```bash
-npm install github:intersection56/aws-bnr-blueprint-sui#v2.3.1 --legacy-peer-deps --allow-git=root
+npm install github:intersection56/aws-bnr-blueprint-sui#v2.3.2 --legacy-peer-deps --allow-git=root
 ```
 
 #### Step 1: Configure Environment
@@ -433,7 +433,7 @@ CLIENT_CONFIG="sui-node-v1.85.3-full.sh"
 
 # testnet
 BC_NETWORK="testnet"
-CLIENT_CONFIG="sui-node-v1.85.2-full.sh"
+CLIENT_CONFIG="sui-node-v1.86.0-full.sh"
 ```
 
 #### Step 3: Deploy
@@ -876,7 +876,7 @@ A daily `release-watch` workflow compares each network's pinned version with the
 
 ```bash
 scripts/bump.sh --show                     # pinned version per network, and the latest release
-scripts/bump.sh mainnet v1.85.3            # or: testnet v1.85.2
+scripts/bump.sh mainnet v1.85.3            # or: testnet v1.86.0
 scripts/validate.sh                        # tests + cdk synth of every sample
 ```
 
